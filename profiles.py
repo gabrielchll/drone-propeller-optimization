@@ -29,7 +29,7 @@ class Profil :
         CP_int = ca.interpolant("CP_int", "bspline", [incidence.tolist(), reynolds.tolist()], CP.T.ravel(order="F").tolist())
 
         self.Cp = lambda i, Re: CP_int(ca.horzcat(i, Re + 0*i).T).T
-        self.Ct = lambda i, Re: CT_int(ca.horzcat(i, Re + 0*i).T).T
+        self.Ct = lambda i, Re: CT_int(ca.horzcat(i, Re + 0*i).T).T   
 
         # Interpolation pour l'angle d'incidence de décrochage
 

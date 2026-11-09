@@ -8,7 +8,7 @@ R = 0.06 # Rayon max hélice (m)
 r0 = 0.006 # Début hélice (m)
 rho = 1.2 # Masse volumique de l'air (kg/m**3)
 nu = 1.5e-5 # Viscosité cinématique de l'air
-m = 1.2 # Masse du drone
+m = 1.6 # Masse du drone
 g_ = 9.81
 omeg_max = 1200 # rad/s  
 omeg_min = 500
@@ -81,7 +81,7 @@ def get_problem(helice) :        # Définie le problème pour casadi
 
     return {"x" : x,                        # Variable du problème d'optimisation
             "f" : puissance(helice, x) + lam * (ca.sumsqr(ca.diff(x[:helice.N], 2)) + 270 * ca.sumsqr(ca.diff(x[helice.N:2*helice.N], 2))),          # Fonction que l'on veut minimiser (puissance + terme de lissage)
-            "g" : ca.vertcat(force_vert(helice, x) - m*g_/4, incidence(helice, x) - (helice.i_max(Reynolds(helice, x))- 2)*np.pi/180, force_vert_diff(helice, x) - 4*rho*np.pi*helice.r1*helice.dr*facteur_perte_Prandt(helice, x)*x[2*helice.N:3*helice.N]**2, force_tang_diff(helice, x) - 4*np.pi*rho*x[2*helice.N:3*helice.N]*x[3*helice.N:-1]*helice.r1*facteur_perte_Prandt(helice, x)*helice.dr, Reynolds(helice, x))}        # Les conditions (fonctions que l'on veut borner)
+            "g" : ca.vertcat(force_vert(helice, x) - m*g_/4, incidence(helice, x) - (helice.i_max(Reynolds(helice, x)))*np.pi/180, force_vert_diff(helice, x) - 4*rho*np.pi*helice.r1*helice.dr*facteur_perte_Prandt(helice, x)*x[2*helice.N:3*helice.N]**2, force_tang_diff(helice, x) - 4*np.pi*rho*x[2*helice.N:3*helice.N]*x[3*helice.N:-1]*helice.r1*facteur_perte_Prandt(helice, x)*helice.dr, Reynolds(helice, x))}        # Les conditions (fonctions que l'on veut borner)
 
 def hélice_optim(helice, courbes = True) :        # Résoud le problème défini ci-dessus en définissant le solver et les contraintes
 
@@ -92,11 +92,11 @@ def hélice_optim(helice, courbes = True) :        # Résoud le problème défin
     solver = ca.nlpsol('nlp', 'ipopt', pb, opts)          # On choisit ipopt
 
     solution = solver(
-        x0 = np.r_[np.arctan(8/(helice.r1*1000)) + 2*np.pi/180, 0.0045, np.full(helice.N-1, 0.01), np.full(helice.N, 8), np.full(helice.N, 0.02), 1],     # On initialise l'angle de callage tel que l'angle d'incidence est de 5° partout et la corde à 1cm partout
-        lbx = np.r_[np.full(helice.N, 0.0), np.full(helice.N, 0.002), np.full(helice.N, 0.01), np.full(helice.N, 0.01), omeg_min/1000],          # On minimise l'angle de callage par 0° (pour ne pas qu'il cherche des trucs absurdes) et la corde à 2 mm (pour éviter Re = 0 => 0 frottements mais toujours portance...)
-        ubx = np.r_[np.full(helice.N, np.inf), 0.015, np.full(helice.N-1, 0.015), np.full(2*helice.N, np.inf), omeg_max/1000],          # On maximise l'angle de callage par l'infini et la corde par 1.5 cm (ouais c'est un peu au pif pour tester là)
-        lbg = np.r_[0.0, np.full(helice.N, -np.inf), np.full(2*helice.N, 0.0), np.full(helice.N, 400)],      # Condition d'égalité de force à gauche puis on ne veut pas une incidence négative (pour ne pas qu'il cherche des solutions chelous)      
-        ubg = np.r_[0.0, np.full(helice.N, 0), np.full(2*helice.N, 0.0), np.full(helice.N, 100000)])      # Condition d'égalité de la force puis on maximise l'incidence par le décollement constaté (10° dans le TD) et on maximise le reynolds par l'infini
+        x0 = np.r_[np.arctan(8/(helice.r1*1000)) + 2*np.pi/180, np.full(helice.N, 0.01), np.full(helice.N, 8), np.full(helice.N, 0.02), 1],     # On initialise l'angle de callage tel que l'angle d'incidence est de 2° partout et la corde à 1cm partout
+        lbx = np.r_[np.full(helice.N, 0.0), np.full(helice.N, 0.002), np.full(helice.N, 0.01), np.full(helice.N, 0.01), omeg_min/1000],          # On minimise l'angle de callage par 0° et la corde à 2 mm.
+        ubx = np.r_[np.full(helice.N, np.inf), 0.011, np.full(helice.N-1, 0.018), np.full(2*helice.N, np.inf), omeg_max/1000],          # On maximise l'angle de callage par l'infini et la corde par 1.8 cm
+        lbg = np.r_[0.0, np.full(helice.N, -np.inf), np.full(2*helice.N, 0.0), np.full(helice.N, 400)],
+        ubg = np.r_[0.0, np.full(helice.N, 0), np.full(2*helice.N, 0.0), np.full(helice.N, 100000)])
 
     print(solver.stats()["return_status"])      # Statut pour voir s'il a bien convergé
 
@@ -166,7 +166,7 @@ def performances_théo_expé(helice, omeg = None, expé=False, courbes = True): 
             index_max = df["Motor Optical Speed (RPM)"].idxmax()
             db = df.loc[:index_max]                     # Pour ne pas avoir la redescente des vitesses de rotation
             O1 = db["Motor Optical Speed (RPM)"].to_numpy()*2*np.pi/60
-            O = np.r_[np.linspace(Re_min*nu/(helice.corde[0]*helice.r0), O1[0], 40), O1, np.linspace(O1[-1], 2000, 40)]     # Pour pouvoir avoir F_théo/F_expé on veut l'évaluation en les mêmes vitesses de rotation
+            O = np.r_[np.linspace(Re_min*nu/(helice.corde[0]*helice.r0), O1[0], 200), O1, np.linspace(O1[-1], 2000, 200)]     # Pour pouvoir avoir F_théo/F_expé on veut l'évaluation en les mêmes vitesses de rotation
         else :
             O = np.linspace(Re_min*nu/(helice.corde[0]*helice.r0), 2000, 100)
     else :
@@ -214,11 +214,11 @@ def performances_théo_expé(helice, omeg = None, expé=False, courbes = True): 
         fig, ax = plt.subplots(2, 3)
         fig1, ax1 = plt.subplots(2, 2)
 
-        ax[0, 0].plot(O[:N]*60/(2*np.pi), F, color = "red")
+        ax[0, 0].plot(O[:N]*60/(2*np.pi), F, color = "red", label = "théorie")
         ax[0, 1].plot(P, F, color = "red")
-        ax[0, 2].plot(O[:N]*60/(2*np.pi), P, color = "red")
-        ax[1, 0].plot(O[:N]*60/(2*np.pi), F/(rho*O[:N]**2*(R*2)**4), color = "red")
-        ax[1, 1].plot(O[:N]*60/(2*np.pi), P/(rho*O[:N]**3*(R*2)**5), color = "red")
+        ax[0, 2].plot(O[:N]*60/(2*np.pi), P, color = "red", label = "théorie")
+        ax[1, 0].plot(O[:N]*60/(2*np.pi), F/(rho*O[:N]**2*(R*2)**4), color = "red", label = "théorie")
+        ax[1, 1].plot(O[:N]*60/(2*np.pi), P/(rho*O[:N]**3*(R*2)**5), color = "red", label = "théorie")
 
         colors = plt.cm.turbo(np.linspace(0, 1, 7))
 
@@ -266,11 +266,11 @@ def performances_théo_expé(helice, omeg = None, expé=False, courbes = True): 
                 coeffs = np.polyfit(db["Motor Optical Speed (RPM)"]*2*np.pi/60, Thrust, 2)
                 Thrust = Thrust - polynome(coeffs, 0)
 
-            ax[0, 0].scatter(db["Motor Optical Speed (RPM)"], Thrust, color = "blue", s=1)
-            ax[0, 1].scatter(-db["Torque (N·m)"]*db["Motor Optical Speed (RPM)"]*(2*np.pi)/60, Thrust, color = "blue", s=1)
-            ax[0, 2].scatter(db["Motor Optical Speed (RPM)"], -db["Torque (N·m)"]*db["Motor Optical Speed (RPM)"]*(2*np.pi)/60, color = "blue", s=1)
-            ax[1, 0].scatter(db["Motor Optical Speed (RPM)"], Thrust/(rho*(db["Motor Optical Speed (RPM)"]*(2*np.pi/60))**2*(2*R)**4), color = "blue", s=1)
-            ax[1, 1].scatter(db["Motor Optical Speed (RPM)"], -db["Torque (N·m)"]*db["Motor Optical Speed (RPM)"]*2*np.pi/(60*rho*(db["Motor Optical Speed (RPM)"]*(2*np.pi/60))**3*(2*R)**5), color = "blue", s=1)
+            ax[0, 0].scatter(db["Motor Optical Speed (RPM)"], Thrust, color = "blue", s=1, label = "expérience")
+            ax[0, 1].scatter(-db["Torque (N·m)"]*db["Motor Optical Speed (RPM)"]*(2*np.pi)/60, Thrust, color = "blue", s=1, label = "expérience")
+            ax[0, 2].scatter(db["Motor Optical Speed (RPM)"], -db["Torque (N·m)"]*db["Motor Optical Speed (RPM)"]*(2*np.pi)/60, color = "blue", s=1, label = "expérience")
+            ax[1, 0].scatter(db["Motor Optical Speed (RPM)"], Thrust/(rho*(db["Motor Optical Speed (RPM)"]*(2*np.pi/60))**2*(2*R)**4), color = "blue", s=1, label = "expérience")
+            ax[1, 1].scatter(db["Motor Optical Speed (RPM)"], -db["Torque (N·m)"]*db["Motor Optical Speed (RPM)"]*2*np.pi/(60*rho*(db["Motor Optical Speed (RPM)"]*(2*np.pi/60))**3*(2*R)**5), color = "blue", s=1, label = "expérience")
             ax[1, 2].set_title("Rapport poussée théorique, poussée expérimentale")
             ax[1, 2].set_xlabel("Vitesse de rotation (tr/min)")
             ax[1, 2].set_ylabel("F_théo/F_expé")
@@ -278,10 +278,21 @@ def performances_théo_expé(helice, omeg = None, expé=False, courbes = True): 
             if N > 40 :
                 ax[1, 2].scatter(db["Motor Optical Speed (RPM)"][:min(len(O1), N-40)], F[40:min(len(O1), N-40)+40]/Thrust[:min(len(O1), N-40)], color = "blue", s=1)
 
-        plt.legend()
+        ax[0, 0].legend()
+        ax[0, 2].legend()
+        ax[1, 0].legend()
+        ax[1, 1].legend()
+        
+        ax[0, 1].legend()
+
+        ax1[0, 0].legend()
+        ax1[0, 1].legend()
+        ax1[1, 0].legend()
+        ax1[1, 1].legend()
+
         plt.show()
 
-    return F
+    return O[:N]*60/(2*np.pi), np.array(F), np.array(P)
 
 def polynome(c, x) :        # Pour les régressions polynomiales, adapté à polyfit
     pol = 0
@@ -330,10 +341,6 @@ if __name__ == "__main__" :
 
     sd7043_v0_4pales = Helice(np.pi/180*np.array([23.3896, 24.0764, 24.7225, 25.309, 25.8278, 26.25, 26.5186, 26.5546, 26.301, 25.7552, 24.9694, 24.028, 23.0204, 22.0232, 21.0894, 20.2424, 19.4862, 18.8146, 18.2202, 17.6993, 17.2532, 16.8789, 16.5416, 16.1251, 15.3892, 14.0493, 12.1442]), 1/100*np.array([0.800001, 1.04492, 1.25659, 1.40838, 1.48614, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.49398, 1.47103, 1.42995, 1.37419, 1.30828, 1.23598, 1.15956, 1.08011, 0.997965, 0.912575, 0.820869, 0.715675, 0.59379]), sd7043_4pales_s, "sd7043_v0_4pales")
 
-    sd7043_v1_4pales = Helice(np.pi/180*np.array( [25.6515, 25.7059, 25.7779, 25.9129, 26.19, 26.7057, 27.4871, 28.2687, 28.8031, 28.9751, 28.8231, 28.4826, 28.0721, 27.6439, 27.2119, 26.7682, 26.2848, 25.723, 25.055, 24.2907, 23.4906, 22.733, 22.0428, 21.4401, 20.936, 20.5153, 20.113]), 1/100*np.array([1.1, 1.33417, 1.53957, 1.69276, 1.77885, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.73802, 1.57286, 1.31588, 1.01022]), sd7043_4pales_s, "sd7043_v1_4pales")
+    sd7043_v1_4pales = Helice(np.pi/180*np.array([25.6515, 25.7059, 25.7779, 25.9129, 26.19, 26.7057, 27.4871, 28.2687, 28.8031, 28.9751, 28.8231, 28.4826, 28.0721, 27.6439, 27.2119, 26.7682, 26.2848, 25.723, 25.055, 24.2907, 23.4906, 22.733, 22.0428, 21.4401, 20.936, 20.5153, 20.113]), 1/100*np.array([1.1, 1.33417, 1.53957, 1.69276, 1.77885, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.73802, 1.57286, 1.31588, 1.01022]), sd7043_4pales_s, "sd7043_v1_4pales")
 
     # -----------------------------------------------------------------------
-
-
-
-
